@@ -1,0 +1,28 @@
+{
+  "entities": {
+    "Lead": {
+      "title": "Lead",
+      "description": "A generated sales lead from OSINT processing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier (UUID or hashed string)." },
+        "company_name": { "type": "string", "description": "Name of the target company." },
+        "decision_maker_name": { "type": "string", "description": "Name of the key stakeholder." },
+        "decision_maker_title": { "type": "string", "description": "Job title of the decision maker." },
+        "linkedin_url": { "type": "string", "format": "uri", "description": "LinkedIn profile URL." },
+        "trigger_event_summary": { "type": "string", "description": "OSINT summary of why this lead is hot (e.g., funding, hiring, pivoting)." },
+        "lead_score": { "type": "integer", "description": "Intent score from 1-10.", "minimum": 1, "maximum": 10 },
+        "custom_outreach_draft": { "type": "string", "description": "A 3-sentence personalized cold email." },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"], "description": "Workflow status." },
+        "created_at": { "type": "string", "format": "date-time", "description": "Creation timestamp." }
+      },
+      "required": ["company_name", "linkedin_url", "lead_score", "status", "created_at"]
+    }
+  },
+  "firestore": {
+    "leads/{leadId}": {
+      "schema": "Lead",
+      "description": "Collection of all processed leads."
+    }
+  }
+}

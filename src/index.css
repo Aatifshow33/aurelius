@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@theme {
+  --color-charcoal-950: #0a0a0a;
+  --color-charcoal-900: #121212;
+  --color-charcoal-800: #1e1e1e;
+  --color-charcoal-700: #2a2a2a;
+  
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+}
+
+@layer base {
+  body {
+    @apply bg-charcoal-900 text-gray-300 font-sans antialiased;
+  }
+}
+
+.card-gradient {
+  background: linear-gradient(145deg, #1e1e1e, #1a1a1a);
+}
+
+.glass-morphism {
+  @apply backdrop-blur-md bg-white/10 border border-white/5;
+}
+

@@ -1,0 +1,58 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidLead(data) {
+      return data.keys().hasAll(['company_name', 'linkedin_url', 'lead_score', 'status', 'created_at'])
+        && data.company_name is string && data.company_name.size() > 0 && data.company_name.size() <= 200
+        && data.linkedin_url is string && data.linkedin_url.size() > 0 && data.linkedin_url.size() <= 500
+        && (!data.keys().hasAny(['email']) || (data.email is string && data.email.size() <= 200))
+        && data.lead_score is int && data.lead_score >= 1 && data.lead_score <= 10
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.created_at is timestamp;
+    }
+
+    match /leads/{leadId} {
+      allow read: if isSignedIn();
+      
+      allow create: if isSignedIn() 
+        && isValidId(leadId)
+        && isValidLead(incoming())
+        && incoming().created_at == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(leadId)
+        && (
+          // Status update action
+          (incoming().diff(existing()).affectedKeys().hasOnly(['status']) 
+           && incoming().status in ['pending', 'approved', 'rejected'])
+          ||
+          // Full update (if we need to allow editing, for now just allow full if schema valid)
+          isValidLead(incoming())
+        );
+        
+      allow delete: if isSignedIn(); // Basic protection
+    }
+  }
+}
