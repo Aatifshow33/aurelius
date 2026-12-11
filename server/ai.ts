@@ -1,8 +1,6 @@
 import { GoogleGenAI, Type } from "@google/genai";
-import { Lead } from "../types";
+import type { Lead } from "../src/types";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-const model = ai.getGenerativeModel({ model: "gemini-1.5-flash" });
 
 export async function processLeadData(rawText: string, url: string): Promise<Partial<Lead> | null> {
   const prompt = `
@@ -29,9 +27,11 @@ export async function processLeadData(rawText: string, url: string): Promise<Par
   `;
 
   try {
-    const result = await model.generateContent({
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+    const result = await ai.models.generateContent({
+      model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
       contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: {
+      config: {
         responseMimeType: "application/json",
         responseSchema: {
           type: Type.OBJECT,
@@ -50,7 +50,8 @@ export async function processLeadData(rawText: string, url: string): Promise<Par
       },
     });
 
-    const text = result.response.text();
+    const text = result.text;
+    if (!text) return null;
     const data = JSON.parse(text);
     return {
       ...data,
@@ -58,8 +59,8 @@ export async function processLeadData(rawText: string, url: string): Promise<Par
       status: 'pending',
       created_at: new Date()
     };
-  } catch (error) {
-    console.error("AI Processing error:", error);
+  } catch {
+    console.error("Lead analysis unavailable");
     return null;
   }
 }

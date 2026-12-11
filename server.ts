@@ -1,14 +1,18 @@
 import express from "express";
 import { createServer as createViteServer } from "vite";
 import path from "path";
-import cors from "cors";
+import { config as loadDotenv } from "dotenv";
+import { requireSession } from "./server/session.ts";
+import { readPublicPage } from "./server/public-page.ts";
+import { processLeadData } from "./server/ai.ts";
 import * as cheerio from "cheerio";
 
 async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  app.use(cors());
+  loadDotenv({ path: [".env.local", ".env"], quiet: true });
+  app.use("/api", requireSession);
   app.use(express.json());
 
   // OSINT Scraper Endpoint
@@ -30,42 +34,38 @@ async function startServer() {
         }
       }
 
-      console.log(`Scraping: ${targetUrl}`);
-      const response = await fetch(targetUrl, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          "Accept": "text/html,application/xhtml+xml,xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
-          "Accept-Language": "en-US,en;q=0.9",
-          "Cache-Control": "no-cache",
-          "Pragma": "no-cache"
-        },
-        signal: AbortSignal.timeout(20000)
-      });
-
-      if (!response.ok) {
-        const errorBody = await response.text().catch(() => "");
-        console.error(`Scraper target error [${response.status}]:`, errorBody.substring(0, 500));
-        throw new Error(`Target ${targetUrl} returned HTTP ${response.status}. This URL might be protected or temporarily unavailable.`);
-      }
-      
-      const html = await response.text();
+      const { html, url: finalUrl } = await readPublicPage(targetUrl);
       const $ = cheerio.load(html);
       
       // Remove noise
       $("script, style, nav, footer, header, svg, .cookie-banner, #cookie-law, iframe, noscript").remove();
       
-      const title = $("title").first().text() || targetUrl;
+      const title = $("title").first().text() || finalUrl;
       const text = $("body").text().replace(/\s+/g, " ").trim();
 
       if (text.length < 200) {
         throw new Error("Target page contains insufficient text for OSINT analysis. Try a different URL.");
       }
 
-      res.json({ text: text.substring(0, 30000), title, url: targetUrl });
+      res.json({ text: text.substring(0, 30000), title, url: finalUrl });
     } catch (error: any) {
       console.error("Scraping error:", error);
       res.status(500).json({ error: error.message });
     }
+  });
+
+  app.post("/api/analyze", async (req, res) => {
+    const { text, url } = req.body ?? {};
+    if (typeof text !== "string" || !text.trim() || text.length > 30000 ||
+        typeof url !== "string" || url.length > 2048) {
+      return res.status(400).json({ error: "Invalid source data" });
+    }
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(503).json({ error: "Lead analysis is not configured" });
+    }
+    const lead = await processLeadData(text, url);
+    if (!lead) return res.status(502).json({ error: "Lead analysis unavailable" });
+    return res.json(lead);
   });
 
   // Email Sending Endpoint
@@ -79,10 +79,7 @@ async function startServer() {
     const apiKey = process.env.RESEND_API_KEY;
 
     if (!apiKey) {
-      console.log("MOCK EMAIL SENT (No API Key):", { to, subject, body });
-      // Simulate success for demo purposes if no API key is provided
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      return res.json({ success: true, message: "Mock email sent successfully (Configure RESEND_API_KEY for real delivery)." });
+      return res.status(503).json({ error: "Email delivery is not configured" });
     }
 
     try {
