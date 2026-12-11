@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { onAuthStateChanged, User } from "firebase/auth";
 import { Lead, ScrapeResponse } from "./types";
 import { auth, signInWithGoogle, logout } from "./lib/firebase";
-import { processLeadData } from "./services/ai";
+import { postJson } from "./lib/api";
 import { addLead, getLeads, updateLeadStatus, deleteLead } from "./services/leadService";
 import { LeadCard } from "./components/LeadCard";
 
@@ -22,7 +22,7 @@ export default function App() {
     "Scanning press releases and news...",
     "Extracting corporate leadership data...",
     "Synthesizing OSINT signals...",
-    "Gemini 3.1 is calculating intent score...",
+    "Calculating intent score...",
     "Drafting personalized outreach..."
   ];
 
@@ -57,17 +57,15 @@ export default function App() {
 
     try {
       // Step 1: Backend Scrape
-      const scrapeRes = await fetch("/api/scrape", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: target.includes(".") ? target : null, query: target.includes(".") ? null : target })
-      });
+      const scrapeRes = await postJson("/api/scrape", { query: target });
       
       if (!scrapeRes.ok) throw new Error("Scraper failed to acquire data.");
       const scrapeData: ScrapeResponse = await scrapeRes.json();
 
       // Step 2: AI Processor
-      const processedLead = await processLeadData(scrapeData.text, scrapeData.url);
+      const analysis = await postJson("/api/analyze", { text: scrapeData.text, url: scrapeData.url });
+      if (!analysis.ok) throw new Error("Lead analysis unavailable.");
+      const processedLead: Partial<Lead> = await analysis.json();
       
       if (!processedLead) throw new Error("AI failed to extract structured leads.");
 

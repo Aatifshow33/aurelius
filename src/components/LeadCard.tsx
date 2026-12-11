@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { motion } from "motion/react";
 import { ExternalLink, Check, X, Mail, TrendingUp, Briefcase, User as UserIcon, Trash2, Send, Loader2 } from "lucide-react";
 import { Lead } from "../types";
+import { postJson } from "../lib/api";
 
 interface LeadCardProps {
   lead: Lead;
@@ -29,14 +30,10 @@ export function LeadCard({ lead, onStatusUpdate, onDelete }: LeadCardProps) {
 
     setIsSending(true);
     try {
-      const res = await fetch("/api/send-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          to: email,
-          subject: `Partnership Inquiry: ${lead.company_name}`,
-          body: lead.custom_outreach_draft
-        })
+      const res = await postJson("/api/send-email", {
+        to: email,
+        subject: `Partnership Inquiry: ${lead.company_name}`,
+        body: lead.custom_outreach_draft
       });
 
       if (!res.ok) throw new Error("Failed to deliver message.");
